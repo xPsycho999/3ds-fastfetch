@@ -31,6 +31,7 @@ INCLUDES	:=	include
 APP_TITLE	:=	3ds-fastfetch
 APP_DESCRIPTION	:=	A fastfetch-style system info tool for the 3DS
 APP_AUTHOR	:=	xPsycho999
+ICON		:=	icons/iconA_device.png
 
 #---------------------------------------------------------------------------------
 # options for code generation
