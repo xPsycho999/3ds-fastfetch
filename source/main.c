@@ -130,11 +130,11 @@ static const char *language_name(u8 l) {
                               "Simp. Chinese","Korean","Dutch","Portuguese","Russian","Trad. Chinese"};
     return l < 12 ? n[l] : NULL;
 }
-static void format_panel(u8 nibble, char *out, size_t sz) {
+static const char *vendor_panel(u8 nibble) {
     switch (nibble) {
-        case 0x01: snprintf(out, sz, "IPS"); break;       // JDI
-        case 0x0C: snprintf(out, sz, "TN"); break;        // SHARP
-        default:   snprintf(out, sz, "0x%X", nibble); break;
+        case 0x01: return "IPS";   // JDI
+        case 0x0C: return "TN";    // SHARP
+        default:   return NULL;
     }
 }
 
@@ -185,8 +185,8 @@ typedef struct {
     u32  ram_total_mib;
     u32  ram_app_mib;
 
-    char screen_top[8];
-    char screen_bot[8];
+    const char *screen_top;
+    const char *screen_bot;
     int  have_screens;
 
     u32  titles_sd;
@@ -325,10 +325,10 @@ static void fetch_system_info(SystemInfo *info) {
     if (info->have_model && info->is_new) {
         if (R_SUCCEEDED(gspLcdInit())) {
             u8 v = 0;
-            if (R_SUCCEEDED(GSPLCD_GetVendors(&v)) && v != 0) {
-                format_panel((v >> 4) & 0xF, info->screen_top, sizeof(info->screen_top));
-                format_panel(v & 0xF,        info->screen_bot, sizeof(info->screen_bot));
-                info->have_screens = 1;
+            if (R_SUCCEEDED(GSPLCD_GetVendors(&v))) {
+                info->screen_top = vendor_panel((v >> 4) & 0xF);
+                info->screen_bot = vendor_panel(v & 0xF);
+                info->have_screens = info->screen_top && info->screen_bot;
             }
             gspLcdExit();
         }
@@ -436,7 +436,8 @@ static void render_top(PrintConsole *con, const SystemInfo *info, int privacy, c
     top_row_count = 0;
 
     if (info->have_username)
-        top_add_raw("%s%s" RESET "@" "%s3ds" RESET, t->title, info->username, t->title);
+        top_add_raw("%s%s" RESET "@" "%s3ds" RESET, t->title,
+                    privacy ? "********" : info->username, t->title);
     else
         top_add_raw("%s3ds-fastfetch" RESET, t->title);
     top_add_raw(WHITE "-----------------------" RESET);
@@ -462,7 +463,10 @@ static void render_top(PrintConsole *con, const SystemInfo *info, int privacy, c
     if (info->have_birthday) {
         static const char *months[] = {"Jan","Feb","Mar","Apr","May","Jun",
                                        "Jul","Aug","Sep","Oct","Nov","Dec"};
-        top_add_row(t, "Birthday", "%s %u", months[info->bday_month - 1], info->bday_day);
+        if (privacy)
+            top_add_row(t, "Birthday", "******");
+        else
+            top_add_row(t, "Birthday", "%s %u", months[info->bday_month - 1], info->bday_day);
     }
     if (info->have_titles_sd || info->have_titles_nand) {
         if (info->have_titles_sd && info->have_titles_nand)
@@ -528,6 +532,8 @@ static void print_bar(u64 pct, int invert_color) {
     putchar(']');
 }
 
+#define LIVE_ROWS 6   // battery, voltage, Wi-Fi, IP, MAC, time
+
 static void render_bottom_live(PrintConsole *con, const SystemInfo *info,
                                const LiveInfo *live, int start_row,
                                int privacy, const Theme *t) {
@@ -573,6 +579,9 @@ static void render_bottom_live(PrintConsole *con, const SystemInfo *info,
         printf("\x1b[%d;1H  %s%-9s" RESET " %s\x1b[K",
                row++, t->label, "Time", live->time_str);
     }
+    // A failed read drops its row and moves the rest up: blank what's left below.
+    for (; row < start_row + LIVE_ROWS; row++)
+        printf("\x1b[%d;1H\x1b[K", row);
 }
 
 static int render_bottom_full(PrintConsole *con, const SystemInfo *info,
