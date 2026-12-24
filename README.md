@@ -17,7 +17,7 @@ using only real values read straight from the console.
   - SD card and internal NAND storage usage with color-coded progress bars
   - Live-updating battery level, charging state, voltage, Wi-Fi connection status & signal strength, local IPv4 address, MAC address, and RTC clock
 - **Controls:**
-  - `X` — Toggle privacy mode (masks Serial, IP, and MAC for screenshots)
+  - `X` — Toggle privacy mode (masks username, birthday, serial, IP, and MAC for screenshots)
   - `Y` — Cycle accent theme (`Cyan`, `Red`, `Green`, `Mono`)
   - `A` — Refresh all system and storage info
   - `START` — Exit
