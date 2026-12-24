@@ -1,17 +1,26 @@
 # 3ds-fastfetch
 
 A [fastfetch](https://github.com/fastfetch-cli/fastfetch)-style system information tool
-for the Nintendo 3DS. It prints a model-specific ASCII logo next to a column of
-real system info read straight from the console.
+for the Nintendo 3DS. It renders a model-specific ASCII logo and system summary on the
+top screen, with storage bars, live power/network stats, and controls on the bottom screen —
+using only real values read straight from the console.
 
 ## Features
 
-- Model detection (Old/New 3DS, 2DS, XL variants) with matching ASCII art
-- Username, region, language, serial number (with recomputed check digit)
-- OS/firmware version, kernel version, Luma3DS CFW version
-- CPU/SoC, screen panel vendors (New 3DS family), battery level & charging state
-- SD card and NAND storage usage
-- Wi-Fi signal strength, MAC address, RTC date/time
+- **Top screen:**
+  - Model detection (Old/New 3DS, 2DS, XL variants) with matching ASCII art
+  - Username, region, language, birthday, serial number (with recomputed check digit)
+  - OS/firmware version, kernel version, Luma3DS CFW version, entrypoint (`.3dsx` / `.cia`)
+  - CPU/SoC, RAM (total & application region), screen panel vendors (New 3DS family), SD/NAND title counts
+  - 16-color ANSI palette swatches
+- **Bottom screen:**
+  - SD card and internal NAND storage usage with color-coded progress bars
+  - Live-updating battery level, charging state, voltage, Wi-Fi connection status & signal strength, local IPv4 address, MAC address, and RTC clock
+- **Controls:**
+  - `X` — Toggle privacy mode (masks Serial, IP, and MAC for screenshots)
+  - `Y` — Cycle accent theme (`Cyan`, `Red`, `Green`, `Mono`)
+  - `A` — Refresh all system and storage info
+  - `START` — Exit
 
 ## Building
 
