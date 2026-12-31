@@ -166,6 +166,7 @@ typedef struct {
     u8   model;
     int  have_model;
     int  is_new;
+    int  have_is_new;
     u8   region;
     int  have_region;
     u8   language;
@@ -196,6 +197,7 @@ typedef struct {
 
     StorageEntry storage[4];
     u8   mac[6];
+    int  have_mac;
 } SystemInfo;
 
 typedef struct {
@@ -242,7 +244,7 @@ static void fetch_system_info(SystemInfo *info) {
             if (info->username[0]) info->have_username = 1;
         }
         u8 m = 0;
-        if (R_SUCCEEDED(CFGU_GetSystemModel(&m))) {
+        if (R_SUCCEEDED(CFGU_GetSystemModel(&m)) && model_name(m)) {
             info->model = m;
             info->have_model = 1;
         }
@@ -274,18 +276,21 @@ static void fetch_system_info(SystemInfo *info) {
 
     if (info->have_model) {
         info->is_new = model_is_new(info->model);
+        info->have_is_new = 1;
     } else {
         bool is_new = false;
-        APT_CheckNew3DS(&is_new);
-        info->is_new = is_new ? 1 : 0;
+        if (R_SUCCEEDED(APT_CheckNew3DS(&is_new))) {
+            info->is_new = is_new ? 1 : 0;
+            info->have_is_new = 1;
+        }
+    }
+
+    if (R_SUCCEEDED(osGetSystemVersionDataString(NULL, NULL, info->os_ver, sizeof(info->os_ver))) &&
+        info->os_ver[0]) {
+        info->have_os = 1;
     }
 
     if (R_SUCCEEDED(amInit())) {
-        OS_VersionBin nver, cver;
-        if (R_SUCCEEDED(osGetSystemVersionDataString(&nver, &cver, info->os_ver, sizeof(info->os_ver))) &&
-            info->os_ver[0]) {
-            info->have_os = 1;
-        }
         u32 cnt = 0;
         if (R_SUCCEEDED(AM_GetTitleCount(MEDIATYPE_SD, &cnt))) {
             info->titles_sd = cnt;
@@ -340,6 +345,8 @@ static void fetch_system_info(SystemInfo *info) {
     query_storage(&info->storage[3], "TWL Photo", SYSTEM_MEDIATYPE_TWL_PHOTO);
 
     memcpy(info->mac, OS_SharedConfig->wifi_macaddr, sizeof(info->mac));
+    for (size_t i = 0; i < sizeof(info->mac); i++)
+        if (info->mac[i]) info->have_mac = 1;
 }
 
 static void fetch_live_info(LiveInfo *live, int soc_ok) {
@@ -443,14 +450,15 @@ static void render_top(PrintConsole *con, const SystemInfo *info, int privacy, c
     top_add_raw(WHITE "-----------------------" RESET);
 
     if (info->have_model)
-        top_add_row(t, "Model", "%s", model_name(info->model) ? model_name(info->model) : "Unknown");
+        top_add_row(t, "Model", "%s", model_name(info->model));
     if (info->have_os)
         top_add_row(t, "OS", "%s", info->os_ver);
     if (info->have_cfw)
         top_add_row(t, "CFW", "%s", info->cfw);
     top_add_row(t, "Kernel", "%s", info->kernel);
     top_add_row(t, "Entry", "%s", info->is_homebrew ? "Homebrew (.3dsx)" : "Installed (.cia)");
-    top_add_row(t, "CPU", "ARM11 %s", info->is_new ? "4x @ 804 MHz" : "2x @ 268 MHz");
+    if (info->have_is_new)
+        top_add_row(t, "CPU", "ARM11 %s", info->is_new ? "4x @ 804 MHz" : "2x @ 268 MHz");
     if (info->ram_total_mib > 0)
         top_add_row(t, "RAM", "%lu MiB (%luM app)",
                     (unsigned long)info->ram_total_mib, (unsigned long)info->ram_app_mib);
@@ -564,16 +572,16 @@ static void render_bottom_live(PrintConsole *con, const SystemInfo *info,
     if (live->have_ip) {
         printf("\x1b[%d;1H  %s%-9s" RESET " %s\x1b[K",
                row++, t->label, "IP", privacy ? "***.***.***.***" : live->ip);
-    } else {
-        printf("\x1b[%d;1H  %s%-9s" RESET " -\x1b[K", row++, t->label, "IP");
     }
-    printf("\x1b[%d;1H  %s%-9s" RESET " ", row++, t->label, "MAC");
-    if (privacy) {
-        printf("**:**:**:**:**:**\x1b[K");
-    } else {
-        printf("%02X:%02X:%02X:%02X:%02X:%02X\x1b[K",
-               info->mac[0], info->mac[1], info->mac[2],
-               info->mac[3], info->mac[4], info->mac[5]);
+    if (info->have_mac) {
+        printf("\x1b[%d;1H  %s%-9s" RESET " ", row++, t->label, "MAC");
+        if (privacy) {
+            printf("**:**:**:**:**:**\x1b[K");
+        } else {
+            printf("%02X:%02X:%02X:%02X:%02X:%02X\x1b[K",
+                   info->mac[0], info->mac[1], info->mac[2],
+                   info->mac[3], info->mac[4], info->mac[5]);
+        }
     }
     if (live->have_time) {
         printf("\x1b[%d;1H  %s%-9s" RESET " %s\x1b[K",
@@ -590,13 +598,14 @@ static int render_bottom_full(PrintConsole *con, const SystemInfo *info,
     consoleClear();
 
     int row = 2;
-    printf("\x1b[%d;1H  %sSTORAGE" RESET, row++, t->accent);
-    printf("\x1b[%d;1H  " DIM "------------------------------------" RESET, row++);
-
     int any_storage = 0;
     for (int i = 0; i < 4; i++) {
         const StorageEntry *e = &info->storage[i];
         if (!e->present) continue;
+        if (!any_storage) {
+            printf("\x1b[%d;1H  %sSTORAGE" RESET, row++, t->accent);
+            printf("\x1b[%d;1H  " DIM "------------------------------------" RESET, row++);
+        }
         any_storage = 1;
         printf("\x1b[%d;1H  %s%-9s" RESET " ", row++, t->label, e->label);
         print_bar(e->pct, 0);
@@ -612,11 +621,7 @@ static int render_bottom_full(PrintConsole *con, const SystemInfo *info,
                    row++, e->used / mib, e->total / mib);
         }
     }
-    if (!any_storage) {
-        printf("\x1b[%d;1H  Unavailable", row++);
-    }
-
-    row++;
+    if (any_storage) row++;
     printf("\x1b[%d;1H  %sPOWER & NETWORK" RESET " " DIM "(live)" RESET, row++, t->accent);
     printf("\x1b[%d;1H  " DIM "------------------------------------" RESET, row++);
 
