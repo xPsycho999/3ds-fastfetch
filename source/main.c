@@ -203,6 +203,8 @@ typedef struct {
 typedef struct {
     u8     batt_pct;
     int    have_batt_pct;
+    u8     batt_level;      // 0-5, only read if the percentage isn't available
+    int    have_batt_level;
     u8     batt_charging;
     int    have_batt_charge;
     double batt_volts;
@@ -375,8 +377,8 @@ static void fetch_live_info(LiveInfo *live, int soc_ok) {
         if (!live->have_batt_pct) {
             u8 lvl = 0;
             if (R_SUCCEEDED(PTMU_GetBatteryLevel(&lvl))) {
-                live->batt_pct = (u8)(lvl * 20);
-                live->have_batt_pct = 1;
+                live->batt_level = lvl;
+                live->have_batt_level = 1;
             }
         }
         ptmuExit();
@@ -548,11 +550,16 @@ static void render_bottom_live(PrintConsole *con, const SystemInfo *info,
     consoleSelect(con);
     int row = start_row;
 
-    if (live->have_batt_pct) {
+    if (live->have_batt_pct || live->have_batt_level) {
         printf("\x1b[%d;1H  %s%-9s" RESET " ", row++, t->label, "Battery");
-        print_bar(live->batt_pct, 1);
-        printf(" %3u%%%s\x1b[K", live->batt_pct,
-               (live->have_batt_charge && live->batt_charging) ? " (AC)" : "");
+        if (live->have_batt_pct) {
+            print_bar(live->batt_pct, 1);
+            printf(" %3u%%", live->batt_pct);
+        } else {
+            print_bar(live->batt_level * 20, 1);
+            printf(" %2u/5", live->batt_level);
+        }
+        printf("%s\x1b[K", (live->have_batt_charge && live->batt_charging) ? " (AC)" : "");
     }
     if (live->have_batt_volts) {
         printf("\x1b[%d;1H  %s%-9s" RESET " %.2f V\x1b[K",
